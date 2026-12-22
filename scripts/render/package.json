@@ -1,0 +1,1 @@
+{"name":"salon-motion-v02","private":true,"version":"2.0.0","dependencies":{"@remotion/bundler":"4.0.551","@remotion/captions":"4.0.551","@remotion/renderer":"4.0.551","react":"19.3.1","react-dom":"19.3.1","remotion":"4.0.551","remotion-captions-kit":"1.0.0"}}
