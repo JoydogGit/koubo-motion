@@ -8,13 +8,19 @@ p.add_argument('mode',choices=['draft','plan','prep','check','full','mux'])
 p.add_argument('--modules',type=Path,default=Path('src/v02/node_modules'))
 p.add_argument('--font',type=Path,default=Path('assets/fonts/NotoSansSC-VF.ttf'))
 p.add_argument('--model',type=Path,default=Path('out/cache/v02/selfie_segmenter.tflite'))
-p.add_argument('--matte',type=Path,default=Path.home()/'.codex/skills/whiteboard-viz/scripts/matte_windows_win.py')
+p.add_argument('--matte',type=Path,default=here/'portrait.py')
 p.add_argument('--min',type=float,default=30);p.add_argument('--max',type=float,default=40)
 a=p.parse_args(); job=a.job.resolve()
 def read(f):return json.loads((job/f).read_text('utf-8-sig'))
 def run(*args):sp.run(args,check=True)
 plan=read('run/'+a.take+'/plan.json');src=Path(read('in/source.json')['source'])
-units={u['id']:u for u in read('in/units.json')}
+from caption_text import clean,plain
+word_mode='lines' in plan
+uf='run/'+a.take+'/units.json' if word_mode else 'in/units.json'
+units={u['id']:dict(u,text=clean(u['text'])) for u in read(uf)}
+plan['title']=plain(plan['title'])
+plan['effects']=plain(plan['effects'])
+plan['focus']=plain(plan['focus'])
 cache=job/'cache';d=cache/'public';eng=job/'engine'
 d.mkdir(exist_ok=True,parents=True);eng.mkdir(exist_ok=True)
 title=plan['title']
@@ -27,7 +33,7 @@ for lo,hi,shot in plan['cuts']:
     for i in range(lo,hi+1):
         assert i not in by
         v=units[i];l,r=v['l'],v['r'];s=len(motion)
-        if a.mode!='draft' and i==max(units) and i==plan['cuts'][-1][1]:r=min(r+10,int(read('in/source.json')['end']*24))
+        if not word_mode and a.mode!='draft' and i==max(units) and i==plan['cuts'][-1][1]:r=min(r+10,int(read('in/source.json')['end']*24))
         n=r-l
         assert n>0
         if clips and clips[-1][1]==l and (a.mode!='draft' or i!=lo):clips[-1][1]=r
@@ -37,10 +43,14 @@ for lo,hi,shot in plan['cuts']:
         q=dict(id=i,start=s,end=s+n,text=t.replace(w,'*'+w+'*',1) if w else t,accent=s+round(t.index(w)*(n-4)/len(t)) if w else s)
         cues.append(q);by[i]=q
         motion.extend(range(l,r))
+    continuous=base>0 and motion[base-1][0]+1==motion[base]
     for j in range(base,len(motion)):
         x=(j-base)/max(1,len(motion)-base-1)
         z,dz={'中':(1.055,.021),'近':(1.162,.026),'推':(1.08,.127)}[shot]
         z+=dz*x*x*(3-2*x)
+        if continuous:
+            k=min(1,(j-base)/12)
+            z=motion[base-1][1]+(z-motion[base-1][1])*k*k*(3-2*k)
         motion[j]=[motion[j],round(z,6),min(543-270/z,282),.31]
 assert set(focus)<=by.keys()
 for kind,ids,label,*extra in plan['effects']:
@@ -57,7 +67,7 @@ for kind,ids,label,*extra in plan['effects']:
     effects.append(dict(kind=kind,start=at[0],end=end,at=at,label=label,left=extra[0] if extra else 0))
     for q in cues:
         if at[0]<=q['start']<end:q['fx']=kind
-if a.mode=='draft' and plan['cuts'][-1][1]==max(units):
+if not word_mode and a.mode=='draft' and plan['cuts'][-1][1]==max(units):
     tail=min(10,int(read('in/source.json')['end']*24)-clips[-1][1],int(a.max*24)-len(motion))
     if tail>0:
         for i in range(tail):motion.append([motion[-1][0]+1,*motion[-1][1:]])
@@ -66,6 +76,7 @@ if a.mode=='draft' and plan['cuts'][-1][1]==max(units):
 N=len(motion);print(N,N/24,clips,flush=True)
 assert a.min<=N/24<=a.max
 track=dict(title=title,cues=cues,motion=motion,effects=effects,clips=clips)
+track['soft_out']=[u['r'] for u in units.values() if u.get('soft_out')]
 data=json.dumps(track,ensure_ascii=False)
 def tc(f):
     s,m=divmod(round(f*1000/24),1000)

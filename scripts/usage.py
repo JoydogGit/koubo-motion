@@ -1,6 +1,6 @@
 """Local DSH event metering, explicit Flash prices in yuan per million. No account access."""
 from pathlib import Path
-import argparse,json
+import argparse,json,re
 from datetime import datetime,timedelta,timezone
 from decimal import Decimal
 p=argparse.ArgumentParser()
@@ -11,6 +11,7 @@ a=p.parse_args()
 lines=['take\tBeijing\tinput_uncached\tcache_read\toutput\ttotal\tCNY_estimate']
 cost=Decimal(0)
 for take in a.takes:
+    if not re.fullmatch('[A-Za-z0-9_-]+',take):raise ValueError('take')
     d=a.job/'run'/take
     info=json.loads((d/'call.json').read_text('utf8'))
     stamp=datetime.fromisoformat(info['started']).astimezone(timezone(timedelta(hours=8)))

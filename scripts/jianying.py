@@ -6,6 +6,7 @@ cfg=json.loads((p/'settings.json').read_text('utf8'))
 sys.path.append(cfg['lib'])
 import pyJianYingDraft as j
 t=json.loads((p/'engine/timeline.json').read_text('utf8'))
+baked=cfg.get('graphics')=='foil'
 N=len(t['motion']);c=p/'cache';d=media=p/'剪映素材'
 d.mkdir(exist_ok=False)
 src=Path(json.loads((p/'in/source.json').read_text('utf8'))['source'])
@@ -57,7 +58,7 @@ def bez(a,b,c,d):
 curve=np.vstack([bez(*np.array([[595,42],[380,13],[41,99],[37,189]])),bez(*np.array([[37,189],[31,318],[743,248],[741,113]])),bez(*np.array([[741,113],[741,55],[565,31],[384,67]]))])
 u=bez(*np.array([[173,275],[303,235],[385,222],[555,229]]))
 for e in t['effects']:
-    if e['kind']!='circle':continue
+    if baked or e['kind']!='circle':continue
     n=e['end']-e['start']
     proc=sp.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pixel_format','bgra','-s','780x308','-r','24','-i','-','-c:v','prores_ks','-profile:v','4','-pix_fmt','yuva444p10le',d/(str(e['start'])+'笔画.mov')],stdin=sp.PIPE)
     for i in range(n):
@@ -82,7 +83,7 @@ sp.run(['ffmpeg','-v','error','-y','-ss',str(t['clips'][0][0]/24),'-i',src,'-fra
 s=j.ScriptFile(1080,1920,24,False)
 tr={}
 def track(k,n):tr[n]=s.append_track(j.TrackSpec(getattr(j.TrackType,k),n))
-for k,n in [('video','口播'),('video','顶栏'),('text','上标题'),('text','下标题'),('text','花字'),('video','人像与笔画'),('text','要点一'),('text','要点二'),('text','要点三'),('text','字幕'),('audio','人声'),('audio','音乐'),('audio','音效')]:track(k,n)
+for k,n in [('video','口播'),('video','顶栏'),('text','上标题'),('text','下标题'),('text','花字'),('video','透明花字'),('video','人像与笔画'),('text','要点一'),('text','要点二'),('text','要点三'),('text','字幕'),('text','独立重点字'),('audio','人声'),('audio','音乐'),('audio','音效')]:track(k,n)
 def put(n,o):s.add_segment(o,tr[n])
 def us(f):return round(f*1e6/24)
 def span(a,b):return j.Timerange(us(a),us(b)-us(a))
@@ -103,14 +104,29 @@ cam=j.VideoMaterial(str(camera))
 for l,r,a in t['clips']:shot('口播',cam,a,a+r-l,l)
 white=(1,.99,.96);gold=tuple(u/255 for u in bytes.fromhex(accent));ink=(.16,.09,.035)
 rich={}
-def txt(n,w,a,b,size,y,color=white,x=540,tilt=0,bg=None,anim=None):
+def txt(n,w,a,b,size,y,color=white,x=540,tilt=0,bg=None,anim=None,accent_frame=None):
     clean=w.replace('*','')
     o=j.TextSegment(clean,span(a,b),style=j.TextStyle(size=size,bold=True,color=color,align=1,max_line_width=1),clip_settings=pos(x,y,1,tilt),background=bg,shadow=None if bg else j.TextShadow(alpha=.8,diffuse=12,distance=4))
     if '*' in w:
         l,mid,r=w.split('*');rich[o.material_id]=(len(l),len(l)+len(mid))
     if anim and b-a>=10:
-        key(o,'uniform_scale',[(0,.73),(4,1.055),(8,1)])
-        key(o,'alpha',[(0,.15),(3,1),(b-a-5,1),(b-a-1,.12)])
+        last=b-a-1
+        key(o,'uniform_scale',[(0,.48),(3,.92),(6,1.12),(9,1)] + ([(last-4,1),(last,.82)] if last>13 else []))
+        if n.startswith('要点'):
+            target=x/540-1
+            key(o,'position_x',[(0,target+(-.43 if x<540 else .43)),(5,target+.025),(9,target)])
+        else:
+            target=1-y/960
+            key(o,'position_y',[(0,target-.115),(5,target+.015),(9,target)])
+    elif n=='字幕' and b-a>=10 and cfg['density']!='plain':
+        target=1-y/960
+        key(o,'position_y',[(0,target-.033),(4,target)])
+        if '*' in w and b-a>=14:
+            k=max(2,min(accent_frame-a,b-a-9))
+            key(o,'uniform_scale',[(k-1,1),(k+2,1.07),(k+7,1)])
+    elif n in ('上标题','下标题') and a==0 and b-a>=15:
+        k=0 if n=='上标题' else 3
+        key(o,'position_y',[(k,1-y/960+.085),(k+6,1-y/960-.008),(k+10,1-y/960)])
     put(n,o)
 cursor=0
 for a,b in [(e['start'],e['end']) for e in heroes]+[(N,N)]:
@@ -122,13 +138,25 @@ for a,b in [(e['start'],e['end']) for e in heroes]+[(N,N)]:
         put('顶栏',j.VideoSegment(path('大字暗底.png'),span(a,b)))
         shot('人像与笔画',path(f'{a}前景.mov'),a,b,0)
     cursor=b
-for e in t['effects']:
+if baked:
+    from graphic_layer import render
+    (p/'花字配方.json').write_text(json.dumps(t['effects'],ensure_ascii=False,indent=2),encoding='utf8')
+for index,e in enumerate(t['effects']):
     a,b,w=e['start'],e['end'],e['label']
+    if baked:
+        kind=e['kind']
+        label={'hero':'人后大字','people':'人数变化','steps':'递进要点','chat':'对话','circle':'划线强调'}[kind]
+        file=media/f'FX{index:02d}_{label}.mov'
+        render(e,file)
+        m=j.VideoMaterial(str(file))
+        y={'hero':280,'people':1260,'steps':1260,'chat':1260,'circle':1260}[kind]
+        put('透明花字',j.VideoSegment(m,span(a,b),source_timerange=j.Timerange(0,min(m.duration,span(a,b).duration)),clip_settings=pos(540,y),volume=0))
+        continue
     if e['kind']=='circle':
         txt('花字',w,a,b,min(19,83/len(w)),1294,gold,tilt=-3,anim=True)
         m=j.VideoMaterial(path(str(a)+'笔画.mov'))
         put('人像与笔画',j.VideoSegment(m,span(a,b),source_timerange=j.Timerange(0,min(m.duration,span(a,b).duration)),clip_settings=pos(540,1294,780/1080)))
-    if e['kind']=='hero':txt('花字',w,a,b,32,277,gold,anim=True)
+    if e['kind']=='hero':txt('花字',w,a,b,44 if w.isascii() and len(w)<=3 else 32,268,gold,anim=True)
     if e['kind'] in ('steps','chat'):
         for i,(start,label) in enumerate(zip(e['at'],w)):
             chat=e['kind']=='chat'
@@ -137,11 +165,24 @@ for e in t['effects']:
             x=(720 if i%2 else 360) if chat else 370
             txt('要点'+'一二三'[i],phrase,start,b,min(8,86/len(phrase)),1152+125*i,ink,x,bg=j.TextBackground(color='#'+color,round_radius=.38,width=.16,height=.19),anim=True)
     if e['kind']=='people':
+        from crowd import render_population
+        file=media/f'{a}人数变化.mov'
+        render_population(e,file,bgr(accent))
+        m=j.VideoMaterial(str(file))
+        put('人像与笔画',j.VideoSegment(m,span(a,b),source_timerange=j.Timerange(0,min(m.duration,span(a,b).duration)),clip_settings=pos(540,1280,960/1080)))
         for start,end,value in [(a,e['at'][1],f'原有 {w} 人'),(e['at'][1],b,f'剩余 {e["left"]} 人')]:
-            txt('花字',value,start,end,16,1270,gold,anim=True)
+            txt('花字',value,start,end,10,1260,gold,770,anim=True)
 for q in t['cues']:
     fx=q.get('fx');a,b=q['start'],q['end']
-    txt('字幕',q['text'],a,b,min(8.7,124/len(q['text'].replace('*',''))),{'circle':1540,'steps':1610,'chat':1610,'people':1540}.get(fx,1356))
+    line=q['text']
+    if '*' in line and not cfg.get('inline_focus'):
+        _,word,_=line.split('*')
+        line=line.replace('*','')
+        # When an explicit graphic already covers the cue, avoid a third competing title.
+        if not fx and word:
+            start=max(a,min(q.get('accent') or a,b-10))
+            txt('独立重点字',word,start,b,min(16,105/len(word)),1050,gold,anim=True)
+    txt('字幕',line,a,b,min(9.4,119/len(q['text'].replace('*',''))),{'circle':1540,'steps':1610,'chat':1610,'people':1610}.get(fx,1356),accent_frame=q['accent'])
 def sound(n,f,a,b,offset=0):
     m=j.AudioMaterial(path(f));tm=span(a,b)
     dur=min(m.duration-us(offset),tm.duration)

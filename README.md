@@ -1,57 +1,37 @@
-# koubo-motion
+# koubo-motion 商业口播剪辑 Skill
 
-把中文单人竖屏口播剪成 **剪映专业版可编辑草稿**。DSH 读带时间码的逐句稿，选择保留的原话、镜头景别和强调词。本机脚本生成分轨视频、文字、音效和音乐。
+在 Windows 上用 DeepSeek Harness（DSH）处理中文单人竖屏口播。本地转写，当前对话选词和设计动效，脚本输出 MP4 预览、分轨剪映草稿、审片表和可返修的剪辑单。支持手动标词。默认保留完整有效内容，剪辑要求以用户为准。
 
-适合 Windows、接近 9:16 的 SDR 竖片，输出 1080×1920、24 fps。剪映 11.8 上确认过原版草稿的文字和音效可独立选中。不同版本可能有兼容差异，先用短片试用。横屏、多人跟踪、HDR 和自动寻找产品补镜暂不支持。
+## 直接发给 DSH 的安装指令
 
-## 直接发给 DSH
+> 请安装或更新 https://github.com/JoydogGit/koubo-motion 到我的 DSH 用户技能目录 ~/.dsh/skills/koubo-motion。先读 README，核对来源，备份已有版本，保留本地配置和任务。按说明检查依赖，允许用 winget 补齐 Git、Python 3.12 和 FFmpeg，用 scripts/setup.ps1 -InstallTools -Demo 安装并运行演示。遇到系统授权、协议确认、下载受阻或草稿目录不确定时告诉我。请报告检查结果和演示路径，不要读取我的客户素材或发布视频。
 
-> 请从 https://github.com/JoydogGit/koubo-motion 安装 koubo-motion 到本机 DSH 用户技能目录。先检查已有版本和运行环境，保留已有配置和改动。按 README 安装缺少的依赖，运行 scripts/doctor.py，汇报结果。先别剪片、别调用额外付费模型。
+先安装 DSH 和剪映专业版，在剪映里新建并关闭一个本地草稿，记下设置里的草稿保存目录。下载模型需要网络和数 GB 可用空间。每个任务还会生成标准化视频、透明动效和预览，建议另留充足空间。初次配置后新开 DSH 对话，技能不在插件开关列表中。
 
-安装后附上视频并发送：
+## Windows 10/11 x64 安装步骤
 
-> 用 koubo-motion 剪成 30～40 秒中文口播，暖金配色，保留两处强调。校对同音字和数字，给我可编辑的剪映草稿及素材目录。
-
-## 已有运行环境
-
-PowerShell 中执行。仓库根目录直接包含 SKILL.md。若目录已存在，先检查是否有本地改动。已有 Git 副本可以用 git pull --ff-only 更新，非 Git 副本先保留备份再更换，不要直接覆盖。
+在 PowerShell 运行，每步成功后再继续。缺 Git 时可在用户同意后用 winget install -e --id Git.Git 安装，重开终端。无 winget 时先手动准备 Git、Python 3.12 x64 和 FFmpeg 7 或更高版本，确保 ffmpeg 和 ffprobe 都能从 PATH 找到。需要 libass、libx264、aac 和 prores_ks。
 
 ~~~powershell
 $skill = "$HOME\.dsh\skills\koubo-motion"
-git clone https://github.com/JoydogGit/koubo-motion.git $skill
-$runtime = "$HOME\.dsh\koubo-runtime"
-$py = "$runtime\env\Scripts\python.exe"
-& $py "$skill\scripts\doctor.py"
+git clone https://github.com/JoydogGit/koubo-motion.git "$skill"
+powershell.exe -NoProfile -File "$skill\scripts\setup.ps1" -InstallTools -Demo
 ~~~
 
-## 新电脑首次安装
+更新时先检查 git remote -v 和 git status。来源匹配且没有本地改动时在技能目录运行 git pull --ff-only 后重跑安装。已有非 Git 目录或本地修改时先完整备份到技能目录外，保留修改并与新副本核对，勿强制覆盖。系统策略阻止脚本时依所在单位规则获取许可。
 
-1. 准备 Windows、Git、Python 3.12、FFmpeg 和 FFprobe，将后两者加入 PATH。安装 DSH 和剪映专业版，打开剪映，记下设置里的本地草稿目录。
-2. 执行上方克隆命令并设置三个变量。还没有运行环境时跳过最后一行检查，改用下列命令。把草稿路径改为本机已有目录。配置脚本只创建缺失的 local.json。
+- -InstallTools 会通过 winget 安装缺少的 Python 和 FFmpeg 并接受对应软件包和源协议。不同意时自行安装后省略该参数。已有版本太低时按检查结果手动升级。
+- 自动识别不到唯一的剪映草稿目录时，加 -DraftRoot "D:\实际草稿目录" 重试。只在首次配置时生效。已有配置需先检查 ~/.dsh/koubo-runtime/local.json 里的 root、python 和 jobs。不会修改登录、会员或剪映版本。
+- 默认建立独立 Python 环境，按 [requirements.txt](requirements.txt) 安装依赖。缺失时从 Hugging Face 下载 Systran/faster-whisper-large-v3 到 ~/.cache/whisper-models/large-v3，另从 Google 下载 MediaPipe 分割模型和从 GitHub 下载 Noto Sans SC 可变字体到 ~/.dsh/koubo-runtime。网络中断后可重试。字体或分割模型校验失败时先核查来源和版本。剪映内金陵体需由本机剪映提供，商用前自行核对所用字体和素材授权。
+- -CheckOnly 仅检查环境。-Demo 在临时目录用合成素材生成约 14 秒示例并检查分轨、时长和动效，看到 PASS 后查看预览。演示不写入剪映草稿库，不调用聊天模型。首次真片另外验证转写和剪映打开效果。
+- 语音识别可用 CPU。安装脚本不配置显卡驱动。视频由本地脚本处理，交给 DSH 的逐词稿会按其模型设置处理，使用客户内容前请确认授权。
 
-~~~powershell
-py -3.12 -m venv "$runtime\env"
-& $py -m pip install -r "$skill\requirements.txt"
-$draftRoot = Read-Host '请输入剪映设置中的本地草稿目录'
-& $py "$skill\scripts\configure.py" --root $draftRoot
-~~~
+## 使用
 
-3. 准备 [faster-whisper large-v3](https://huggingface.co/Systran/faster-whisper-large-v3) 和 [MediaPipe 人像分割模型](https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite)。语音模型需要数 GB 空间。下面的命令会联网下载，已有文件可直接复用。
+> 用 koubo-motion 商业 V2 剪这条竖屏口播，保留内容，只收气口。普通字幕去掉逗号句号，重点字另起轨。优先用我标的词，其余你自己选。适当用打字机和拖影，配轻音效，复听复查后给我预览和剪映草稿。
 
-~~~powershell
-& $py -c "from huggingface_hub import snapshot_download; from pathlib import Path; snapshot_download('Systran/faster-whisper-large-v3',local_dir=Path.home()/'.cache/whisper-models/large-v3',allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.json','preprocessor_config.json'])"
-if (!(Test-Path "$runtime\selfie_segmenter.tflite")) {
-    Invoke-WebRequest 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' -OutFile "$runtime\selfie_segmenter.tflite"
-}
-& $py "$skill\scripts\doctor.py"
-~~~
+读 [SKILL.md](SKILL.md) 和 [V2 剪辑单与审片流程](references/commercial.md)。支持接近 9:16 的 SDR 视频。普通字幕和原生重点字可分别改字，打字机、拖影等复杂动效是带透明通道的独立视频片段，可以移动和删除。改复杂花字时让 DSH 修改原任务的 plan.json 副本并重建。保留原片、任务和缓存，草稿引用本地文件，不可只拷草稿文件夹到另一台电脑。新快照不合并手工修改，不会自动拆分旧工程。
 
-4. 新开 DSH 会话，明确点名 koubo-motion。无可用 CUDA 环境时告诉它使用 prepare --cpu。doctor 检查依赖和模型文件是否存在，不验证 GPU、DSH 权限或剪映实际预览。手动执行步骤与剪辑单格式见 [SKILL.md](SKILL.md)。
+预览与工程共用剪辑时间线，剪映字体、关键帧插值和解码效果可能不同。交付前在实际剪映版本复查首尾、字幕、透明背景和音量。当前对话无需额外 API 密钥，模型调用按所用服务计费。旧版独立调用有计量日志时可用 scripts/usage.py 核算。
 
-## 编辑与交付
-
-- 配色为 gold、mint、ice。密度为 normal、light、plain。人物背后大字、圈词、要点卡、对话和人数变化可按内容选择。文字可改，圈画路径和人像为透明视频。剪映版简化了一部分渐变和逐字动画。
-- 人声按画面切点拆段，修改节奏要同步选中两轨。音乐单轨，提示音按落点拆段。改完检查音画同步、错别字、品牌数字及文字是否挡脸。
-- 默认任务在用户目录 Videos/koubo-jobs。剪映通过绝对路径引用素材，请保留对应 exports 下的剪映素材目录，换电脑要带素材并重新链接。只在指定 --install 时把新草稿放入剪映目录。同名自动另存。
-- 转写和媒体处理在本地执行。DSH 当前会话使用的模型可能收到逐句稿，请先确认素材使用权限。模型服务费用另计。技能不会自行发片。可选的 direct.py 会启动独立模型请求，普通 DSH 工作流不需要运行。
-- 运行配置、视频、模型权重、账号和客户文稿均不在仓库中。可选 Remotion 审片流程另需字体及 Node 依赖，不影响剪映草稿生成。动效组件保留 [原作者 MIT 许可](scripts/render/kit/LICENSE)。
+旧版 V02 浓缩短片流程仍保留。可选 Remotion 审片流程另需字体及 Node 依赖，商业 V2 无需 Node。动效组件保留 [原作者 MIT 许可](scripts/render/kit/LICENSE)。仓库不包含客户素材、模型权重和本机配置。

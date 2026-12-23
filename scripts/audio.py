@@ -29,7 +29,11 @@ def voice():
     def st(y):return sig.stft(y,sr,nperseg=1536,noverlap=1152)[2]
     noise=np.percentile(abs(st(x[track["clips"][0][0]*2000:track["clips"][0][0]*2000+10*sr])),6,axis=1)[:,None]
     clips=[]
+    ranges=[]
     for start,end,_ in track["clips"]:
+        if ranges and ranges[-1][1]==start:ranges[-1][1]=end
+        else:ranges.append([start,end])
+    for start,end in ranges:
         a=start*2000;b=end*2000
         z=st(x[a:b]);v=abs(z)
         mask=np.maximum(.24,1-1.24*noise/(v+1.e-7))
@@ -42,6 +46,8 @@ def voice():
         w=norm(w,-17.3)
         fade=np.sin(np.linspace(0,pi/2,600))**2
         w[:600]*=fade;w[-600:]*=fade[::-1]
+        if end in track.get('soft_out',[]) and len(w)>3200:
+            w[-2880:]*=np.r_[np.cos(np.linspace(0,pi/2,1680))**2,np.zeros(1200)]
         clips.append(w)
     d=np.concatenate(clips)
     env=ndi.uniform_filter1d(d*d,round(.12*sr)).clip(1.e-9)**.5
@@ -149,6 +155,11 @@ for e in track['effects']:
         scan(max(0,at-.17));hit(bus,at,beat(),.16)
         hit(bus,at+.02,keys(81,.94),.075)
         hit(bus,at+.08,keys(88,.63),.033)
+    elif e['kind']=='people':
+        for i,f in enumerate(e['at']):
+            scan(f/24)
+            for step in range(7):
+                hit(bus,f/24+.04*step,keys((81-step if i else 69+step),.21),.028)
     else:
         for i,f in enumerate(e['at']):bubble(f/24+.04,[74,77,81][i],.084)
     music*=np.interp(time-at,[-.22,0,.45],[1,.45,1])[:,None]
@@ -158,3 +169,7 @@ fx=space(bus,.12)
 fx[-9600:]*=np.linspace(1,0,9600)[:,None]
 save('dialogue',dry);save('fx',fx);save('music',music)
 save('master',limit(dry+music+fx,-1.95))
+
+if (job/'settings.json').is_file():
+    from review_cuts import review
+    review(job)
