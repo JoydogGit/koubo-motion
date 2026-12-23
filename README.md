@@ -2,6 +2,8 @@
 
 在 Windows 上用 DeepSeek Harness（DSH）处理中文单人竖屏口播。本地转写，当前对话选词和设计动效，脚本输出 MP4 预览、分轨剪映草稿、审片表和可返修的剪辑单。支持手动标词。默认保留完整有效内容，剪辑要求以用户为准。
 
+**[打开中文使用手册与 20 条常用提示词](references/guide.md)**　从首次试剪、指定重点词到局部返修和自制动效。想一键复制提示词，可将 [离线版 guide.html](references/guide.html) 下载到电脑，用浏览器打开。已安装的用户可直接打开技能目录下的 references/guide.html。
+
 ## 直接发给 DSH 的安装指令
 
 > 请安装或更新 https://github.com/JoydogGit/koubo-motion 到我的 DSH 用户技能目录 ~/.dsh/skills/koubo-motion。先读 README，核对来源，备份已有版本，保留本地配置和任务。按说明检查依赖，允许用 winget 补齐 Git、Python 3.12 和 FFmpeg，用 scripts/setup.ps1 -InstallTools -Demo 安装并运行演示。遇到系统授权、协议确认、下载受阻或草稿目录不确定时告诉我。请报告检查结果和演示路径，不要读取我的客户素材或发布视频。
